@@ -27,6 +27,37 @@ DAMAGE.
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+
+/* Darwin's termios speeds are the literal baud rate -- B230400 is 230400 -- and cfsetspeed() takes
+   an arbitrary speed_t, but the constants above B230400 that Linux predefines are simply absent,
+   so this file's baudrate switch does not compile ("use of undeclared identifier 'B576000'").
+   Declaring them with their own values is what Darwin means by them. */
+#if defined(__APPLE__)
+#  ifndef B115200
+#    define B115200 115200
+#  endif
+#  ifndef B230400
+#    define B230400 230400
+#  endif
+#  ifndef B460800
+#    define B460800 460800
+#  endif
+#  ifndef B500000
+#    define B500000 500000
+#  endif
+#  ifndef B576000
+#    define B576000 576000
+#  endif
+#  ifndef B921600
+#    define B921600 921600
+#  endif
+#  ifndef B1000000
+#    define B1000000 1000000
+#  endif
+#  ifndef B1152000
+#    define B1152000 1152000
+#  endif
+#endif
 #ifdef WIN32
 #include <windows.h>
 #include <process.h>

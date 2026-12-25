@@ -34,6 +34,34 @@ DAMAGE.
 
 
 #include <marvelmind_ros2/marvelmind_ros2.hpp>
+#include <errno.h>
+#include <time.h>
+
+#if defined(__APPLE__)
+// macOS declares sem_timedwait() nowhere: the POSIX named semaphores it does support (sem_open,
+// sem_post, sem_trywait) simply lack the timed variant. The semaphore here is a NAMED one, so a
+// dispatch_semaphore_t -- the usual macOS answer -- is not a drop-in, because those are neither
+// named nor shareable between processes. Polling sem_trywait() to the same absolute deadline keeps
+// both the type and the meaning: return as soon as the semaphore is posted, give up at the
+// deadline. The 2 ms step is far below the 2 s timeout this is called with.
+static int ci_sem_timedwait_apple(sem_t *s, const struct timespec *abs_timeout)
+{
+  for (;;)
+  {
+    if (sem_trywait(s) == 0) return 0;
+    struct timespec now;
+    clock_gettime(CLOCK_REALTIME, &now);
+    if (now.tv_sec > abs_timeout->tv_sec ||
+        (now.tv_sec == abs_timeout->tv_sec && now.tv_nsec >= abs_timeout->tv_nsec))
+    {
+      errno = ETIMEDOUT;
+      return -1;
+    }
+    const struct timespec step = {0, 2 * 1000 * 1000};
+    nanosleep(&step, NULL);
+  }
+}
+#endif
 
 marvelmind_ros2::marvelmind_ros2() : rclcpp::Node("marvelmind_ros2") {
   static const rclcpp::Logger hedgehog_logger = rclcpp::get_logger("hedgehog_logger");   
@@ -482,7 +510,11 @@ void marvelmind_ros2::publishTimerCallback() {
   
   // causes pause until semaphore can move on, always waits for 2 seconds
   #ifndef WIN32
+  #if defined(__APPLE__)
+  ci_sem_timedwait_apple(sem, &ts);
+  #else
   sem_timedwait(sem,&ts);
+  #endif
   #else
   if (WaitForSingleObject( sem,   0L) != WAIT_OBJECT_0) return;
   #endif
